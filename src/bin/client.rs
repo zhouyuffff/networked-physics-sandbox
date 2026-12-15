@@ -7,6 +7,7 @@ use eframe::egui::{
     FontFamily, FontId, Layout, Panel, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
     Vec2 as GuiVec2,
 };
+use sandbox::interpolate::interpolate_world;
 use sandbox::physics::{Body, BodyId, Bounds, Integrator, Shape, Vec2, WorldSnapshot};
 use sandbox::protocol::{
     decode_frame, encode_frame, ClientMessage, ServerMessage, PROTOCOL_VERSION,
@@ -14,7 +15,7 @@ use sandbox::protocol::{
 use std::sync::mpsc as std_mpsc;
 use std::sync::Arc;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -56,6 +57,12 @@ struct ViewSnapshot {
     world: WorldSnapshot,
 }
 
+#[derive(Clone)]
+struct TimedSnapshot {
+    view: ViewSnapshot,
+    received_at: Instant,
+}
+
 #[derive(Clone, Copy)]
 struct DragState {
     body_id: BodyId,
@@ -79,7 +86,10 @@ struct SandboxApp {
     connection_status: String,
     connected: bool,
     physics_tick_rate: u32,
+    snapshot_rate: u32,
+    previous: Option<TimedSnapshot>,
     latest: Option<ViewSnapshot>,
+    latest_received: Option<Instant>,
     selected: Option<BodyId>,
     drag: Option<DragState>,
     spawn_kind: SpawnKind,
@@ -101,7 +111,10 @@ impl SandboxApp {
             connection_status: "未连接".into(),
             connected: false,
             physics_tick_rate: 60,
+            snapshot_rate: 30,
+            previous: None,
             latest: None,
+            latest_received: None,
             selected: None,
             drag: None,
             spawn_kind: SpawnKind::Circle,
@@ -117,6 +130,11 @@ impl SandboxApp {
         self.connected = false;
         self.connection_status = "正在连接……".into();
         self.last_error = None;
+        self.previous = None;
+        self.latest = None;
+        self.latest_received = None;
+        self.selected = None;
+        self.drag = None;
         let (commands, receiver) = mpsc::unbounded_channel();
         self.commands = Some(commands);
         let events = self.events_tx.clone();
@@ -171,9 +189,11 @@ impl SandboxApp {
                 ConnectionEvent::Message(ServerMessage::Welcome {
                     client_id,
                     physics_tick_rate,
+                    snapshot_rate,
                     ..
                 }) => {
                     self.physics_tick_rate = physics_tick_rate;
+                    self.snapshot_rate = snapshot_rate;
                     self.connection_status = format!("已连接 · 客户端 #{client_id}");
                 }
                 ConnectionEvent::Message(ServerMessage::Snapshot {
@@ -187,8 +207,20 @@ impl SandboxApp {
                     if self
                         .latest
                         .as_ref()
-                        .is_none_or(|old| sequence >= old.sequence)
+                        .is_none_or(|old| sequence > old.sequence)
                     {
+                        let received_at = Instant::now();
+                        let reset = self.latest.as_ref().is_some_and(|old| tick < old.tick);
+                        if reset {
+                            self.previous = None;
+                        } else if let (Some(view), Some(previous_received)) =
+                            (self.latest.take(), self.latest_received)
+                        {
+                            self.previous = Some(TimedSnapshot {
+                                view,
+                                received_at: previous_received,
+                            });
+                        }
                         self.latest = Some(ViewSnapshot {
                             sequence,
                             tick,
@@ -197,6 +229,7 @@ impl SandboxApp {
                             integrator,
                             world,
                         });
+                        self.latest_received = Some(received_at);
                     }
                 }
                 ConnectionEvent::Message(ServerMessage::Error { message }) => {
@@ -206,52 +239,105 @@ impl SandboxApp {
         }
     }
 
+    fn render_snapshot(&self) -> Option<ViewSnapshot> {
+        let current = self.latest.clone()?;
+        let (Some(previous), Some(current_received)) = (&self.previous, self.latest_received)
+        else {
+            return Some(current);
+        };
+        let delay = Duration::from_secs_f64(1.25 / f64::from(self.snapshot_rate.max(1)));
+        let now = Instant::now();
+        let render_time = now.checked_sub(delay).unwrap_or(now);
+        if render_time >= current_received {
+            return Some(current);
+        }
+        let interval = current_received
+            .duration_since(previous.received_at)
+            .as_secs_f64();
+        if interval <= 0.0 {
+            return Some(current);
+        }
+        let alpha = if render_time <= previous.received_at {
+            0.0
+        } else {
+            render_time
+                .duration_since(previous.received_at)
+                .as_secs_f64()
+                / interval
+        };
+        let mut interpolated = current.clone();
+        interpolated.world = interpolate_world(&previous.view.world, &current.world, alpha);
+        Some(interpolated)
+    }
+
     fn top_panel(&mut self, ui: &mut egui::Ui) {
-        Panel::top("top").show(ui, |ui| {
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("NETWORKED PHYSICS SANDBOX")
-                        .strong()
-                        .size(18.0),
-                );
-                ui.separator();
-                ui.label("服务器");
-                ui.add(egui::TextEdit::singleline(&mut self.address).desired_width(160.0));
-                ui.label("名称");
-                ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(110.0));
-                if ui
-                    .button(if self.connected {
-                        "重新连接"
+        Panel::top("top")
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(18, 25, 34))
+                    .inner_margin(egui::Margin::symmetric(12, 6)),
+            )
+            .show(ui, |ui| {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("NETWORKED PHYSICS SANDBOX")
+                            .strong()
+                            .size(18.0)
+                            .color(Color32::from_rgb(230, 237, 242)),
+                    );
+                    ui.separator();
+                    ui.label("服务器");
+                    ui.add(egui::TextEdit::singleline(&mut self.address).desired_width(160.0));
+                    ui.label("名称");
+                    ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(110.0));
+                    if ui
+                        .button(if self.connected {
+                            "重新连接"
+                        } else {
+                            "连接"
+                        })
+                        .clicked()
+                    {
+                        self.connect();
+                    }
+                    ui.separator();
+                    ui.label(if self.connected {
+                        RichText::new(&self.connection_status).color(Color32::LIGHT_GREEN)
                     } else {
-                        "连接"
-                    })
-                    .clicked()
-                {
-                    self.connect();
-                }
-                ui.separator();
-                ui.label(if self.connected {
-                    RichText::new(&self.connection_status).color(Color32::LIGHT_GREEN)
-                } else {
-                    RichText::new(&self.connection_status).color(Color32::LIGHT_GRAY)
+                        RichText::new(&self.connection_status).color(Color32::LIGHT_GRAY)
+                    });
                 });
+                ui.add_space(8.0);
             });
-            ui.add_space(8.0);
-        });
     }
 
     fn side_panel(&mut self, ui: &mut egui::Ui) {
-        Panel::right("controls").resizable(false).exact_size(275.0).show(ui, |ui| {
+        Panel::right("controls")
+            .resizable(false)
+            .exact_size(290.0)
+            .frame(egui::Frame::new()
+                .fill(Color32::from_rgb(21, 29, 39))
+                .inner_margin(egui::Margin::symmetric(12, 10)))
+            .show(ui, |ui| {
             ui.add_space(10.0);
             ui.heading("模拟控制");
             ui.add_space(8.0);
             let paused = self.latest.as_ref().is_some_and(|snapshot| snapshot.paused);
             ui.horizontal(|ui| {
-                if ui.button(if paused { "继续" } else { "暂停" }).clicked() {
+                let pause_button = egui::Button::new(
+                    RichText::new(if paused { "继续模拟" } else { "暂停模拟" })
+                        .color(Color32::WHITE),
+                )
+                .fill(if paused {
+                    Color32::from_rgb(62, 125, 89)
+                } else {
+                    Color32::from_rgb(177, 80, 52)
+                });
+                if ui.add_sized([118.0, 30.0], pause_button).clicked() {
                     self.send(ClientMessage::SetPaused { paused: !paused });
                 }
-                if ui.button("重置场景").clicked() {
+                if ui.add_sized([105.0, 30.0], egui::Button::new("重置场景")).clicked() {
                     self.selected = None;
                     self.drag = None;
                     self.send(ClientMessage::Reset);
@@ -286,6 +372,7 @@ impl SandboxApp {
                     ui.label(format!("速度    ({:.2}, {:.2})", body.velocity.x, body.velocity.y));
                     ui.label(format!("速率    {:.2} 单位/秒", body.velocity.length()));
                     ui.label(if is_static { "静态物体（无限质量）" } else { "动态物体" });
+                    ui.label(format!("材质    弹性 {:.2} · 摩擦 {:.2}", body.restitution, body.friction));
                     if !is_static {
                         if ui.button("施加向右风力").clicked() {
                             self.send(ClientMessage::ApplyForce {
@@ -314,12 +401,18 @@ impl SandboxApp {
             if let Some(snapshot) = &self.latest {
                 ui.add_space(10.0);
                 ui.separator();
+                let snapshot_age = self
+                    .latest_received
+                    .map(|time| time.elapsed().as_millis())
+                    .unwrap_or(0);
                 ui.monospace(format!(
-                    "tick {}  |  snapshot {}\nt = {:.2} s  |  {} Hz\n{:?}  |  {} bodies / {} joints",
+                    "tick {} · snap {}\n{} Hz physics · {} Hz network\ninterp. · age {} ms\nt = {:.2} s · {:?}\n{} bodies · {} joints",
                     snapshot.tick,
                     snapshot.sequence,
-                    snapshot.simulation_time,
                     self.physics_tick_rate,
+                    self.snapshot_rate,
+                    snapshot_age,
+                    snapshot.simulation_time,
                     snapshot.integrator,
                     snapshot.world.bodies.len(),
                     snapshot.world.joints.len()
@@ -343,52 +436,73 @@ impl SandboxApp {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui) {
-        CentralPanel::default().show(ui, |ui| {
-            let Some(snapshot) = self.latest.clone() else {
-                ui.with_layout(
-                    Layout::centered_and_justified(egui::Direction::TopDown),
-                    |ui| {
-                        ui.label(
-                            RichText::new("连接服务器后，共享物理世界会显示在这里")
-                                .size(18.0)
-                                .color(Color32::GRAY),
-                        );
-                    },
-                );
-                return;
-            };
-            let (response, painter) =
-                ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
-            let transform = ViewTransform::new(response.rect, snapshot.world.bounds);
-            painter.rect_filled(response.rect, 0.0, Color32::from_rgb(14, 20, 29));
-            self.paint_grid(&painter, &transform, snapshot.world.bounds);
-            self.paint_world(&painter, &transform, &snapshot.world);
-            self.paint_drag(&painter, &transform);
-            self.handle_canvas_input(&response, &transform, &snapshot.world);
-        });
+        CentralPanel::default()
+            .frame(egui::Frame::new().fill(Color32::from_rgb(10, 16, 24)))
+            .show(ui, |ui| {
+                let Some(snapshot) = self.render_snapshot() else {
+                    ui.with_layout(
+                        Layout::centered_and_justified(egui::Direction::TopDown),
+                        |ui| {
+                            ui.label(
+                                RichText::new("连接服务器后，共享物理世界会显示在这里")
+                                    .size(18.0)
+                                    .color(Color32::GRAY),
+                            );
+                        },
+                    );
+                    return;
+                };
+                let (response, painter) =
+                    ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
+                let transform = ViewTransform::new(response.rect, snapshot.world.bounds);
+                painter.rect_filled(response.rect, 0.0, Color32::from_rgb(10, 16, 24));
+                self.paint_grid(&painter, &transform, snapshot.world.bounds);
+                self.paint_world(&painter, &transform, &snapshot.world);
+                self.paint_overlay(&painter, &transform, &snapshot);
+                self.paint_spawn_preview(&painter, &response, &transform, &snapshot.world);
+                self.paint_drag(&painter, &transform, &snapshot.world);
+                self.handle_canvas_input(&response, &transform, &snapshot.world);
+            });
     }
 
     fn paint_grid(&self, painter: &egui::Painter, transform: &ViewTransform, bounds: Bounds) {
-        let grid_stroke = Stroke::new(1.0, Color32::from_rgb(29, 39, 52));
         let mut x = bounds.min.x.ceil();
         while x <= bounds.max.x {
+            let major = (x.round() as i64).rem_euclid(4) == 0;
+            let stroke = Stroke::new(
+                if major { 1.1 } else { 0.7 },
+                if major {
+                    Color32::from_rgb(35, 50, 65)
+                } else {
+                    Color32::from_rgb(23, 34, 46)
+                },
+            );
             painter.line_segment(
                 [
                     transform.to_screen(Vec2::new(x, bounds.min.y)),
                     transform.to_screen(Vec2::new(x, bounds.max.y)),
                 ],
-                grid_stroke,
+                stroke,
             );
             x += 2.0;
         }
         let mut y = bounds.min.y.ceil();
         while y <= bounds.max.y {
+            let major = (y.round() as i64).rem_euclid(4) == 0;
+            let stroke = Stroke::new(
+                if major { 1.1 } else { 0.7 },
+                if major {
+                    Color32::from_rgb(35, 50, 65)
+                } else {
+                    Color32::from_rgb(23, 34, 46)
+                },
+            );
             painter.line_segment(
                 [
                     transform.to_screen(Vec2::new(bounds.min.x, y)),
                     transform.to_screen(Vec2::new(bounds.max.x, y)),
                 ],
-                grid_stroke,
+                stroke,
             );
             y += 2.0;
         }
@@ -399,7 +513,7 @@ impl SandboxApp {
         painter.rect_stroke(
             arena,
             0.0,
-            Stroke::new(2.0, Color32::from_rgb(72, 91, 112)),
+            Stroke::new(2.0, Color32::from_rgb(70, 94, 115)),
             StrokeKind::Outside,
         );
     }
@@ -429,14 +543,34 @@ impl SandboxApp {
             let selected = self.selected == Some(body.id);
             let colour = body_colour(body);
             let outline = if selected {
-                Stroke::new(3.0, Color32::WHITE)
+                Stroke::new(2.5, Color32::from_rgb(250, 190, 145))
             } else {
-                Stroke::new(1.5, Color32::from_rgb(12, 18, 25))
+                Stroke::new(1.2, Color32::from_rgb(8, 13, 19))
             };
             match body.shape {
                 Shape::Circle { radius } => {
-                    painter.circle_filled(centre, (radius * transform.scale) as f32, colour);
-                    painter.circle_stroke(centre, (radius * transform.scale) as f32, outline);
+                    let radius = (radius * transform.scale) as f32;
+                    painter.circle_filled(
+                        centre + GuiVec2::new(3.0, 5.0),
+                        radius,
+                        Color32::from_rgba_unmultiplied(0, 0, 0, 65),
+                    );
+                    if selected {
+                        painter.circle_stroke(
+                            centre,
+                            radius + 6.0,
+                            Stroke::new(1.5, Color32::from_rgb(232, 126, 82)),
+                        );
+                    }
+                    painter.circle_filled(centre, radius, colour);
+                    painter.circle_stroke(centre, radius, outline);
+                    if !body.is_static {
+                        painter.circle_filled(
+                            centre + GuiVec2::new(-radius * 0.26, -radius * 0.28),
+                            radius * 0.42,
+                            Color32::from_rgba_unmultiplied(255, 255, 255, 30),
+                        );
+                    }
                 }
                 Shape::Rect { half_extents } => {
                     let rect = Rect::from_min_max(
@@ -445,8 +579,21 @@ impl SandboxApp {
                         transform
                             .to_screen(body.position + Vec2::new(half_extents.x, -half_extents.y)),
                     );
-                    painter.rect_filled(rect, 4.0, colour);
-                    painter.rect_stroke(rect, 4.0, outline, StrokeKind::Inside);
+                    painter.rect_filled(
+                        rect.translate(GuiVec2::new(4.0, 5.0)),
+                        3.0,
+                        Color32::from_rgba_unmultiplied(0, 0, 0, 65),
+                    );
+                    if selected {
+                        painter.rect_stroke(
+                            rect.expand(6.0),
+                            3.0,
+                            Stroke::new(1.5, Color32::from_rgb(232, 126, 82)),
+                            StrokeKind::Outside,
+                        );
+                    }
+                    painter.rect_filled(rect, 3.0, colour);
+                    painter.rect_stroke(rect, 3.0, outline, StrokeKind::Inside);
                 }
             }
             painter.text(
@@ -458,31 +605,114 @@ impl SandboxApp {
             );
             if !body.is_static && body.velocity.length_squared() > 0.04 {
                 let tip = body.position + body.velocity.clamped(4.0) * 0.35;
-                painter.line_segment(
-                    [centre, transform.to_screen(tip)],
-                    Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 110)),
+                paint_arrow(
+                    painter,
+                    centre,
+                    transform.to_screen(tip),
+                    Color32::from_rgba_unmultiplied(226, 237, 243, 175),
                 );
             }
         }
     }
 
-    fn paint_drag(&self, painter: &egui::Painter, transform: &ViewTransform) {
+    fn paint_overlay(
+        &self,
+        painter: &egui::Painter,
+        transform: &ViewTransform,
+        snapshot: &ViewSnapshot,
+    ) {
+        let bounds = snapshot.world.bounds;
+        let top_left = transform.to_screen(Vec2::new(bounds.min.x, bounds.max.y));
+        let top_right = transform.to_screen(Vec2::new(bounds.max.x, bounds.max.y));
+        let bottom_left = transform.to_screen(bounds.min);
+        painter.text(
+            top_left + GuiVec2::new(16.0, 22.0),
+            egui::Align2::LEFT_CENTER,
+            "SHARED WORLD",
+            FontId::proportional(13.0),
+            Color32::from_rgba_unmultiplied(207, 222, 232, 170),
+        );
+        painter.text(
+            top_right + GuiVec2::new(-16.0, 22.0),
+            egui::Align2::RIGHT_CENTER,
+            if snapshot.paused {
+                "已暂停"
+            } else {
+                "实时模拟"
+            },
+            FontId::proportional(13.0),
+            if snapshot.paused {
+                Color32::from_rgb(240, 190, 100)
+            } else {
+                Color32::from_rgb(135, 207, 159)
+            },
+        );
+        painter.text(
+            bottom_left + GuiVec2::new(16.0, 20.0),
+            egui::Align2::LEFT_CENTER,
+            format!(
+                "{} 个物体 · {} 个关节 · 拖动施力 / 右键生成",
+                snapshot.world.bodies.len(),
+                snapshot.world.joints.len()
+            ),
+            FontId::proportional(12.0),
+            Color32::from_rgba_unmultiplied(207, 222, 232, 145),
+        );
+    }
+
+    fn paint_spawn_preview(
+        &self,
+        painter: &egui::Painter,
+        response: &egui::Response,
+        transform: &ViewTransform,
+        world: &WorldSnapshot,
+    ) {
+        if self.drag.is_some() {
+            return;
+        }
+        let Some(pointer) = response.ctx.pointer_hover_pos() else {
+            return;
+        };
+        if !response.rect.contains(pointer) {
+            return;
+        }
+        let position = transform.to_world(pointer);
+        if find_body(world, position).is_some() {
+            return;
+        }
+        let stroke = Stroke::new(1.5, Color32::from_rgba_unmultiplied(239, 137, 92, 115));
+        match self.spawn_kind {
+            SpawnKind::Circle => {
+                painter.circle_stroke(
+                    pointer,
+                    (self.spawn_radius * transform.scale) as f32,
+                    stroke,
+                );
+            }
+            SpawnKind::Rectangle => {
+                let half = Vec2::new(self.spawn_radius, self.spawn_radius * 0.75);
+                let rect = Rect::from_min_max(
+                    transform.to_screen(position + Vec2::new(-half.x, half.y)),
+                    transform.to_screen(position + Vec2::new(half.x, -half.y)),
+                );
+                painter.rect_stroke(rect, 3.0, stroke, StrokeKind::Inside);
+            }
+        }
+    }
+
+    fn paint_drag(
+        &self,
+        painter: &egui::Painter,
+        transform: &ViewTransform,
+        world: &WorldSnapshot,
+    ) {
         let Some(drag) = self.drag else { return };
-        let Some(snapshot) = &self.latest else { return };
-        let Some(body) = snapshot
-            .world
-            .bodies
-            .iter()
-            .find(|body| body.id == drag.body_id)
-        else {
+        let Some(body) = world.bodies.iter().find(|body| body.id == drag.body_id) else {
             return;
         };
         let start = transform.to_screen(body.position);
         let end = transform.to_screen(drag.current);
-        painter.line_segment(
-            [start, end],
-            Stroke::new(3.0, Color32::from_rgb(242, 112, 82)),
-        );
+        paint_arrow(painter, start, end, Color32::from_rgb(242, 132, 89));
         painter.circle_filled(end, 6.0, Color32::from_rgb(242, 112, 82));
         let impulse = (drag.current - drag.started_at) * 6.0;
         painter.text(
@@ -641,6 +871,20 @@ impl ViewTransform {
                 -f64::from(position.y - self.centre_screen.y) / self.scale,
             )
     }
+}
+
+fn paint_arrow(painter: &egui::Painter, start: Pos2, end: Pos2, colour: Color32) {
+    let delta = end - start;
+    if delta.length() < 8.0 {
+        return;
+    }
+    painter.line_segment([start, end], Stroke::new(1.8, colour));
+    let direction = delta.normalized();
+    let perpendicular = GuiVec2::new(-direction.y, direction.x);
+    let left = end - direction * 9.0 + perpendicular * 4.5;
+    let right = end - direction * 9.0 - perpendicular * 4.5;
+    painter.line_segment([end, left], Stroke::new(1.8, colour));
+    painter.line_segment([end, right], Stroke::new(1.8, colour));
 }
 
 fn body_colour(body: &Body) -> Color32 {

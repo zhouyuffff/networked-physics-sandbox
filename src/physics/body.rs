@@ -80,6 +80,10 @@ impl Bounds {
     }
 }
 
+fn default_friction() -> f64 {
+    0.55
+}
+
 /// A physical object in the simulation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Body {
@@ -95,6 +99,10 @@ pub struct Body {
     pub mass: f64,
     /// Coefficient of restitution in the range 0..=1.
     pub restitution: f64,
+    /// Coulomb friction coefficient used for tangential contact impulses.
+    /// Older snapshots without this field default to 0.55.
+    #[serde(default = "default_friction")]
+    pub friction: f64,
     /// Whether the body is immovable and has infinite mass.
     pub is_static: bool,
     /// Force accumulated for the next simulation step.
@@ -111,6 +119,7 @@ impl Body {
             velocity: Vec2::ZERO,
             mass: mass.max(1e-6),
             restitution: 0.65,
+            friction: default_friction(),
             is_static: false,
             accumulated_force: Vec2::ZERO,
         }
@@ -121,6 +130,7 @@ impl Body {
         let mut body = Self::new(id, shape, position, 1.0);
         body.is_static = true;
         body.restitution = 0.4;
+        body.friction = 0.7;
         body
     }
 

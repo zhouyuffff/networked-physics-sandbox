@@ -16,7 +16,7 @@ One Tokio task owns and advances the world, avoiding data races. Each connection
 
 ## Client
 
-Each connection runs on a dedicated current-thread Tokio runtime outside the GUI thread. Standard MPSC transfers messages into `eframe::App::update`; rendering therefore never waits on socket I/O. The client does not predict or interpolate state in this version; 30 Hz complete snapshots are rendered directly.
+Each connection runs on a dedicated current-thread Tokio runtime outside the GUI thread. Standard MPSC transfers messages into `eframe::App::ui`; rendering therefore never waits on socket I/O. The client retains the previous and current complete snapshots and interpolates positions and velocities with a 1.25-interval presentation delay (about 41.7 ms at 30 Hz). It never extrapolates beyond the latest snapshot. New bodies appear immediately, and reset clears interpolation history. Interpolation is presentation-only and never modifies the authoritative simulation.
 
 ## Coordinate systems
 

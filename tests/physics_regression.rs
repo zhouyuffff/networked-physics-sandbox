@@ -67,3 +67,32 @@ fn malformed_and_oversized_protocol_frames_fail() {
     let encoded = encode_frame(&hello).unwrap();
     assert!(encoded.ends_with('\n'));
 }
+
+#[test]
+fn contact_friction_reduces_tangential_speed() {
+    let mut world = World::new(
+        Bounds::new(Vec2::new(-100.0, -100.0), Vec2::new(100.0, 100.0)),
+        Vec2::new(0.0, -9.81),
+        Integrator::Euler,
+    );
+    let floor = world.add_static(
+        Shape::Rect {
+            half_extents: Vec2::new(10.0, 0.5),
+        },
+        Vec2::ZERO,
+    );
+    let ball = world.add_body(Shape::Circle { radius: 0.6 }, Vec2::new(0.0, 1.0), 1.0);
+    world.body_mut(floor).unwrap().friction = 1.0;
+    world.body_mut(ball).unwrap().friction = 1.0;
+    world.body_mut(ball).unwrap().velocity = Vec2::new(4.0, -1.0);
+    world.step(1.0 / 120.0);
+    let velocity = world.body(ball).unwrap().velocity;
+    assert!(
+        velocity.x > 0.0 && velocity.x < 4.0,
+        "velocity was {velocity:?}"
+    );
+    assert!(
+        velocity.y > 0.0,
+        "normal impulse was not applied: {velocity:?}"
+    );
+}

@@ -23,7 +23,7 @@ The server replies with `welcome`, or closes the connection after an `error` fra
 
 ## Server snapshots
 
-At 30 Hz by default, the server broadcasts the complete world: all body IDs, shapes, positions, velocities, masses, static flags, distance joints, bounds, gravity, integrator, tick, simulation time, sequence, and pause state. Clients render only snapshots; they never integrate or resolve collisions locally.
+At 30 Hz by default, the server broadcasts the complete world: all body IDs, shapes, positions, velocities, masses, restitution, friction, static flags, distance joints, bounds, gravity, integrator, tick, simulation time, sequence, and pause state. Clients render only snapshots; they never integrate or resolve collisions locally.
 
 TCP preserves frame order. A slow client's Tokio broadcast receiver may skip queued snapshots instead of increasing memory without bound. The next complete snapshot repairs all missed intermediate state.
 

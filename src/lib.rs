@@ -7,5 +7,6 @@
 #![warn(missing_docs)]
 #![forbid(unsafe_code)]
 
+pub mod interpolate;
 pub mod physics;
 pub mod protocol;

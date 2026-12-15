@@ -4,12 +4,13 @@
 
 ## Features
 
-- Circle and axis-aligned rectangle bodies, static obstacles, gravity, forces, impulses, restitution, and distance joints.
+- Circle and axis-aligned rectangle bodies, static obstacles, gravity, forces, impulses, restitution, Coulomb contact friction, and distance joints.
 - Semi-implicit Euler and velocity-Verlet integration.
 - Circle–circle, circle–rectangle, and rectangle–rectangle collision detection with impulse and positional correction.
 - Fixed 60 Hz authoritative simulation and 30 Hz complete-state broadcasts.
 - Concurrent Tokio TCP server with a versioned, size-limited newline-delimited JSON protocol.
-- Responsive eframe/egui client: drag bodies to apply impulses, right-click to spawn, Shift-click to create joints.
+- Responsive eframe/egui client with delayed snapshot interpolation: drag bodies to apply impulses, right-click to spawn, Shift-click to create joints.
+- Refined canvas with body shadows, selection outlines, spawn previews, velocity arrows, live tick/rate/age readouts, and CJK font fallback.
 - Pause/resume, reset, force/impulse controls, live velocities, object IDs, and connection status.
 - Unit, regression, and real two-client loopback network tests.
 
@@ -17,6 +18,7 @@
 
 - Rust stable with Cargo (tested with Rust 1.99).
 - Windows, macOS, or Linux with a desktop environment for the GUI client.
+- On Windows, prebuilt binaries are available under `release/`; no Rust installation is needed to run those binaries.
 
 ## Run
 
@@ -57,7 +59,7 @@ cargo run --release --bin sandbox-server -- --integrator verlet
 | Space | Pause/resume the authoritative simulation |
 | R | Reset the shared demonstration world |
 
-All mutations are validated and applied by the server. Clients never modify their displayed world locally.
+All mutations are validated and applied by the server. Snapshot interpolation changes presentation only and never becomes authoritative physics state.
 
 ## Verify
 
@@ -75,6 +77,7 @@ The numerical experiment writes `artifacts/integrator_comparison.csv`. Protocol 
 
 ```text
 src/physics/          Pure Rust simulation library with Rustdoc
+src/interpolate.rs    Presentation-only snapshot interpolation
 src/protocol.rs       Versioned messages and frame encoding
 src/bin/server.rs     Authoritative Tokio server
 src/bin/client.rs     Responsive eframe GUI client

@@ -5,7 +5,7 @@
 /artifacts/*.tmp
 /.reference
 /scripts/node_modules/
-/artifacts/report-qa/
+/artifacts/report-qa*/
 /artifacts/ppt-*
 /deliverables/
 /release/

@@ -299,6 +299,23 @@ impl World {
         let impulse = contact.normal * impulse_magnitude;
         self.bodies[contact.a].velocity -= impulse * inverse_mass_a;
         self.bodies[contact.b].velocity += impulse * inverse_mass_b;
+
+        // Coulomb friction is limited by the normal impulse magnitude.
+        let post_normal_velocity =
+            self.bodies[contact.b].velocity - self.bodies[contact.a].velocity;
+        let tangent_velocity =
+            post_normal_velocity - contact.normal * post_normal_velocity.dot(contact.normal);
+        if tangent_velocity.length_squared() <= 1e-12 {
+            return;
+        }
+        let tangent = tangent_velocity.normalized();
+        let raw_friction_impulse = -post_normal_velocity.dot(tangent) / inverse_mass_sum;
+        let friction = (self.bodies[contact.a].friction * self.bodies[contact.b].friction).sqrt();
+        let friction_limit = impulse_magnitude.abs() * friction;
+        let friction_impulse =
+            tangent * raw_friction_impulse.clamp(-friction_limit, friction_limit);
+        self.bodies[contact.a].velocity -= friction_impulse * inverse_mass_a;
+        self.bodies[contact.b].velocity += friction_impulse * inverse_mass_b;
     }
 
     fn solve_joints(&mut self, dt: f64) {
