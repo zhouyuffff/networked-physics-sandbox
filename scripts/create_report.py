@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 from docx import Document
@@ -116,7 +117,14 @@ def add_table(document, rows):
     table = document.add_table(rows=len(rows), cols=len(rows[0]))
     table.style = "Table Grid"
     table.autofit = False
-    widths = [Cm(3.0), Cm(2.4), Cm(4.8), Cm(4.8)] if len(rows[0]) == 4 else [Cm(15.0 / len(rows[0]))] * len(rows[0])
+    if len(rows[0]) == 4:
+        widths = [Cm(3.0), Cm(2.4), Cm(4.8), Cm(4.8)]
+    elif len(rows[0]) == 3:
+        widths = [Cm(3.2), Cm(5.2), Cm(6.6)]
+    elif len(rows[0]) == 2:
+        widths = [Cm(3.0), Cm(12.0)]
+    else:
+        widths = [Cm(15.0 / len(rows[0]))] * len(rows[0])
     for r, values in enumerate(rows):
         for c, value in enumerate(values):
             cell = table.cell(r, c)
@@ -197,6 +205,11 @@ ppr.append(pbdr)
 for text in ("Project 14 · Physics Engine / Authoritative Server / Interactive GUI", "实现语言：Rust　　日期：2026-12-15"):
     p = doc.add_paragraph()
     set_run_font(p.add_run(text), 11.5, color=MUTED)
+p = doc.add_paragraph()
+p.paragraph_format.space_before = Pt(10)
+set_run_font(p.add_run("Group 14 · Xie Zhikun · Xiao Kailin · Wang Haokun"), 10, color=MUTED)
+p = doc.add_paragraph()
+set_run_font(p.add_run("Zhou Yufan · Wang Zihang · Zhu Zhicheng"), 10, color=MUTED)
 
 doc.add_page_break()
 p = doc.add_paragraph()
@@ -205,12 +218,12 @@ set_run_font(p.add_run("目录"), 18, bold=True, color=NAVY)
 p = doc.add_paragraph()
 set_run_font(p.add_run("打开文档后可右键目录并选择“更新域”，刷新实际页码。"), 9.5, color=MUTED)
 entries = [
-    ("摘要", 1, 3), ("1. 需求与调研", 1, 3), ("2. 系统架构", 1, 4),
+    ("摘要", 1, 3), ("1. 需求与调研", 1, 3), ("1.1 老师要求与项目证据对照", 2, 3), ("2. 系统架构", 1, 4),
     ("3. 物理模型与算法", 1, 5), ("3.1 物体模型", 2, 5), ("3.2 数值积分", 2, 5),
-    ("3.3 碰撞检测", 2, 6), ("3.4 距离关节", 2, 7), ("3.5 世界边界", 2, 7),
-    ("4. 网络协议", 1, 8), ("5. 客户端交互", 1, 9), ("6. 验证方法与数值实验", 1, 10),
-    ("7. 项目管理", 1, 12), ("8. 主要困难与解决方案", 1, 13), ("9. 局限与后续工作", 1, 14),
-    ("10. 运行与复现", 1, 15),
+    ("3.3 碰撞检测", 2, 5), ("3.4 距离关节", 2, 6), ("3.5 世界边界", 2, 6),
+    ("4. 网络协议", 1, 6), ("5. 客户端交互", 1, 7), ("6. 验证方法与数值实验", 1, 8),
+    ("7. 项目管理", 1, 9), ("8. 主要困难与解决方案", 1, 10), ("9. 局限与后续工作", 1, 10),
+    ("10. 运行与复现", 1, 10),
 ]
 add_toc(doc, entries)
 doc.add_page_break()
@@ -252,6 +265,15 @@ while i < len(lines):
             add_picture(doc, ROOT / "artifacts" / "gui-demo.png", 15.5, "图 1　实际运行中的客户端：共享物体、距离关节、速度矢量和暂停状态")
         if title.startswith("6. "):
             add_picture(doc, ROOT / "artifacts" / "integrator_comparison.png", 16.0, "图 2　Euler 与 Verlet 的四秒自由落体实验；数据来自本项目 physics-analysis")
+        if title.startswith("7. "):
+            history = subprocess.check_output(
+                ["git", "log", "--oneline", "--max-count=10"], cwd=ROOT, text=True, encoding="utf-8"
+            ).splitlines()
+            rows = [["提交", "主题"]]
+            for entry in history:
+                commit, subject = entry.split(" ", 1)
+                rows.append([commit, subject])
+            add_table(doc, rows)
         i += 1
         continue
     if stripped.startswith("### "):

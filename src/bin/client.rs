@@ -32,6 +32,9 @@ struct Args {
     /// Display name sent during the handshake.
     #[arg(long, default_value = "Rust player")]
     name: String,
+    /// Connect to the server as soon as the window opens.
+    #[arg(long)]
+    auto_connect: bool,
 }
 
 #[derive(Debug)]
@@ -1095,7 +1098,11 @@ fn main() -> eframe::Result<()> {
         options,
         Box::new(move |creation_context| {
             configure_cjk_fonts(&creation_context.egui_ctx);
-            Ok(Box::new(SandboxApp::new(args.server, args.name)))
+            let mut app = SandboxApp::new(args.server, args.name);
+            if args.auto_connect {
+                app.connect();
+            }
+            Ok(Box::new(app))
         }),
     )
 }

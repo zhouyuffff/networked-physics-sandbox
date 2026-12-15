@@ -7,7 +7,11 @@ OUTPUT = ROOT / "deliverables" / "联网物理沙盒_完整项目.zip"
 PREFIX = Path("networked-physics-sandbox")
 tracked = subprocess.check_output(["git", "ls-files"], cwd=ROOT, text=True, encoding="utf-8").splitlines()
 release_files = [ROOT / "release" / name for name in ("sandbox-server.exe", "sandbox-client.exe", "physics-analysis.exe")]
-documents = [ROOT / "deliverables" / "联网物理沙盒_项目报告.docx", ROOT / "deliverables" / "联网物理沙盒_答辩.pptx"]
+documents = [
+    ROOT / "deliverables" / "联网物理沙盒_项目报告.docx",
+    ROOT / "deliverables" / "联网物理沙盒_答辩.pptx",
+    ROOT / "deliverables" / "联网物理沙盒_英文答辩讲稿.docx",
+]
 required = [ROOT / name for name in ("Cargo.toml", "Cargo.lock", "README.md", "docs/REPORT.md")]
 for file in required + release_files + documents:
     if not file.is_file() or file.stat().st_size == 0:
@@ -38,6 +42,7 @@ with zipfile.ZipFile(OUTPUT) as archive:
         f"{PREFIX}/release/sandbox-client.exe",
         f"{PREFIX}/deliverables/联网物理沙盒_项目报告.docx",
         f"{PREFIX}/deliverables/联网物理沙盒_答辩.pptx",
+        f"{PREFIX}/deliverables/联网物理沙盒_英文答辩讲稿.docx",
         f"{PREFIX}/artifacts/integrator_comparison.csv",
     }
     missing = expected - names

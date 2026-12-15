@@ -24,6 +24,8 @@
 
 ## Run
 
+For the prebuilt Windows demo, double-click `launch_demo.bat`. It starts the server and auto-connects Alice and Bob. See `快速开始.md` for Chinese instructions and `docs/DEFENSE_SCRIPT.md` for the speaker script.
+
 Terminal 1:
 
 ```bash
@@ -76,7 +78,7 @@ cargo doc --no-deps
 cargo run --release --bin physics-analysis
 ```
 
-The numerical experiment writes `artifacts/integrator_comparison.csv`. Protocol and architecture details are in `docs/PROTOCOL.md` and `docs/ARCHITECTURE.md`; a presentation script is in `docs/DEMO.md`.
+The numerical experiment writes `artifacts/integrator_comparison.csv`. Protocol and architecture details are in `docs/PROTOCOL.md` and `docs/ARCHITECTURE.md`; a presentation script is in `docs/DEMO.md`; the full English script, Q&A, and recovery plan are in `docs/DEFENSE_SCRIPT.md`.
 
 ## Source layout
 

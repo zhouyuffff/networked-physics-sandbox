@@ -1,0 +1,249 @@
+{
+  "file": "D:\\LZY\\networked-physics-sandbox\\deliverables\\联网物理沙盒_英文答辩讲稿.docx",
+  "engine": "doc-k https://www.kimi.com/pages/dock/embed (final view)",
+  "browser": "C:\\Users\\周宇凡\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe",
+  "pages": 8,
+  "rendered": 8,
+  "ms": 3304,
+  "nearBlankPages": [],
+  "fidelity": {
+    "verdict": "degraded",
+    "byCategory": {
+      "content-loss": 0,
+      "degraded": 5822,
+      "interactivity-loss": 1,
+      "metadata-loss": 830,
+      "unknown": 0
+    },
+    "suppressed": [],
+    "findings": [
+      {
+        "category": "degraded",
+        "severity": "medium",
+        "part": "word/theme/theme1.xml",
+        "element": "a:fillStyleLst",
+        "count": 1,
+        "note": "主题填充样式表（a:fillStyleLst）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "medium",
+        "part": "word/theme/theme1.xml",
+        "element": "a:effectStyleLst",
+        "count": 1,
+        "note": "主题效果样式表（a:effectStyleLst）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "medium",
+        "part": "word/theme/theme1.xml",
+        "element": "a:bgFillStyleLst",
+        "count": 1,
+        "note": "主题背景填充样式表（a:bgFillStyleLst）不建模"
+      },
+      {
+        "category": "interactivity-loss",
+        "severity": "medium",
+        "part": "word/document.xml",
+        "element": "w:sdtPr",
+        "count": 1,
+        "note": "内容控件属性（占位提示/下拉/复选框/日期选择器/数据绑定）不建模（sdt 拆壳保内容）"
+      },
+      {
+        "category": "degraded",
+        "severity": "medium",
+        "part": "word/document.xml",
+        "element": "w:pgMar",
+        "count": 1,
+        "note": "gutter 装订线不建模（非零时版心宽/位置偏移）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:tblPr",
+        "count": 546,
+        "note": "tblStylePr 内 tblPr（条件格式表级属性）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:shd",
+        "count": 420,
+        "note": "底纹图案（w:shd/@val）不建模（仅 fill 烧值）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:shd",
+        "count": 420,
+        "note": "底纹图案色（w:shd/@color）不建模（同上）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:shd",
+        "count": 420,
+        "note": "主题填充引用不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:bCs",
+        "count": 316,
+        "note": "复杂脚本粗体（w:bCs）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:top",
+        "count": 281,
+        "note": "边框间距（@space）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:bottom",
+        "count": 281,
+        "note": "边框间距（@space）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:color",
+        "count": 258,
+        "note": "主题色引用不建模（仅字面 hex 烧值）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:top",
+        "count": 245,
+        "note": "主题色引用不建模（仅字面 hex 烧值）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:bottom",
+        "count": 240,
+        "note": "主题色引用不建模（仅字面 hex 烧值）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:left",
+        "count": 190,
+        "note": "边框间距（@space）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:left",
+        "count": 189,
+        "note": "主题色引用不建模（仅字面 hex 烧值）"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:right",
+        "count": 183,
+        "note": "边框间距（@space）不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:shd",
+        "count": 182,
+        "note": "主题填充明暗不建模"
+      },
+      {
+        "category": "degraded",
+        "severity": "low",
+        "part": "word/styles.xml",
+        "element": "w:right",
+        "count": 182,
+        "note": "主题色引用不建模（仅字面 hex 烧值）"
+      }
+    ]
+  },
+  "contactSheet": "contact-sheet.png",
+  "pageFiles": [
+    {
+      "page": 1,
+      "file": "page-01.png",
+      "textChars": 149,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 2,
+      "file": "page-02.png",
+      "textChars": 128,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 3,
+      "file": "page-03.png",
+      "textChars": 948,
+      "media": 1,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 4,
+      "file": "page-04.png",
+      "textChars": 1923,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 5,
+      "file": "page-05.png",
+      "textChars": 1529,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 6,
+      "file": "page-06.png",
+      "textChars": 1797,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 7,
+      "file": "page-07.png",
+      "textChars": 1076,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    },
+    {
+      "page": 8,
+      "file": "page-08.png",
+      "textChars": 193,
+      "media": 0,
+      "nearBlank": false,
+      "clipped": false
+    }
+  ]
+}
