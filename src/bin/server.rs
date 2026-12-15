@@ -354,6 +354,32 @@ fn apply_command(
                 .add_joint(*body_a, *body_b, *rest_length, *stiffness)
                 .map(|_| ())
         }
+        ClientMessage::SetGravity { gravity } => {
+            if !gravity.is_finite() {
+                return Err("gravity must be finite".into());
+            }
+            world.set_gravity(gravity.clamped(100.0));
+            Ok(())
+        }
+        ClientMessage::SetMaterial {
+            body_id,
+            restitution,
+            friction,
+        } => {
+            if !restitution.is_finite() || !(0.0..=1.0).contains(restitution) {
+                return Err("restitution must be in 0..=1".into());
+            }
+            if !friction.is_finite() || !(0.0..=2.0).contains(friction) {
+                return Err("friction must be in 0..=2".into());
+            }
+            let body = world
+                .body_mut(*body_id)
+                .ok_or_else(|| format!("body {body_id} does not exist"))?;
+            body.restitution = *restitution;
+            body.friction = *friction;
+            Ok(())
+        }
+        ClientMessage::RemoveBody { body_id } => world.remove_body(*body_id).map(|_| ()),
         ClientMessage::SetPaused { paused: requested } => {
             *paused = *requested;
             Ok(())

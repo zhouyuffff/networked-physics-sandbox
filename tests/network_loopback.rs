@@ -1,4 +1,4 @@
-use sandbox::physics::{Vec2, WorldSnapshot};
+use sandbox::physics::{Shape, Vec2, WorldSnapshot};
 use sandbox::protocol::{decode_frame, encode_frame, ClientMessage, ServerMessage};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
@@ -123,6 +123,70 @@ fn authoritative_server_synchronizes_two_clients() {
         bob_saw_change,
         "Bob did not receive Alice's authoritative change"
     );
+
+    write_message(
+        &mut alice,
+        &ClientMessage::SetGravity {
+            gravity: Vec2::new(0.0, 0.0),
+        },
+    );
+    write_message(
+        &mut alice,
+        &ClientMessage::SetMaterial {
+            body_id: target,
+            restitution: 0.91,
+            friction: 1.2,
+        },
+    );
+    let control_deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        let (_, snapshot) = next_snapshot(&mut bob_reader);
+        let body = snapshot
+            .bodies
+            .iter()
+            .find(|body| body.id == target)
+            .unwrap();
+        if snapshot.gravity == Vec2::ZERO && body.restitution == 0.91 && body.friction == 1.2 {
+            break;
+        }
+        assert!(
+            Instant::now() < control_deadline,
+            "gravity/material controls were not synchronized"
+        );
+    }
+
+    write_message(
+        &mut alice,
+        &ClientMessage::SpawnBody {
+            shape: Shape::Circle { radius: 0.73 },
+            position: Vec2::new(0.0, 12.0),
+            velocity: Vec2::ZERO,
+            mass: 2.0,
+        },
+    );
+    let spawned = loop {
+        let (_, snapshot) = next_snapshot(&mut bob_reader);
+        if let Some(body) = snapshot.bodies.iter().find(
+            |body| matches!(body.shape, Shape::Circle { radius } if (radius - 0.73).abs() < 1e-9),
+        ) {
+            break body.id;
+        }
+        assert!(
+            Instant::now() < control_deadline + Duration::from_secs(5),
+            "spawn was not synchronized"
+        );
+    };
+    write_message(&mut alice, &ClientMessage::RemoveBody { body_id: spawned });
+    loop {
+        let (_, snapshot) = next_snapshot(&mut bob_reader);
+        if snapshot.bodies.iter().all(|body| body.id != spawned) {
+            break;
+        }
+        assert!(
+            Instant::now() < control_deadline + Duration::from_secs(10),
+            "removal was not synchronized"
+        );
+    }
 
     write_message(&mut alice, &ClientMessage::SetPaused { paused: true });
     let paused_tick = loop {

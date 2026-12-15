@@ -1,3 +1,4 @@
+use sandbox::interpolate::interpolate_world;
 use sandbox::physics::{Bounds, Integrator, Shape, Vec2, World};
 use sandbox::protocol::{decode_frame, encode_frame, ClientMessage, MAX_FRAME_BYTES};
 
@@ -95,4 +96,55 @@ fn contact_friction_reduces_tangential_speed() {
         velocity.y > 0.0,
         "normal impulse was not applied: {velocity:?}"
     );
+}
+
+#[test]
+fn removing_body_also_removes_attached_joints() {
+    let mut world = World::demo(Integrator::Euler);
+    assert!(!world.joints().is_empty());
+    world.remove_body(8).unwrap();
+    assert!(world.body(8).is_none());
+    assert!(world
+        .joints()
+        .iter()
+        .all(|joint| joint.body_a != 8 && joint.body_b != 8));
+    assert!(world.remove_body(8).is_err());
+}
+
+#[test]
+fn gravity_rejects_non_finite_values() {
+    let mut world = World::demo(Integrator::Euler);
+    let original = world.gravity();
+    world.set_gravity(Vec2::new(f64::NAN, 0.0));
+    assert_eq!(world.gravity(), original);
+}
+
+#[test]
+fn interpolation_never_retains_removed_bodies() {
+    let previous = World::demo(Integrator::Euler).snapshot();
+    let mut current_world = World::demo(Integrator::Euler);
+    current_world.remove_body(8).unwrap();
+    let current = current_world.snapshot();
+    let blended = interpolate_world(&previous, &current, 0.5);
+    assert!(blended.bodies.iter().all(|body| body.id != 8));
+}
+
+#[test]
+fn new_control_commands_round_trip() {
+    let messages = [
+        ClientMessage::SetGravity {
+            gravity: Vec2::new(0.0, -1.62),
+        },
+        ClientMessage::SetMaterial {
+            body_id: 3,
+            restitution: 0.8,
+            friction: 1.1,
+        },
+        ClientMessage::RemoveBody { body_id: 3 },
+    ];
+    for message in messages {
+        let encoded = encode_frame(&message).unwrap();
+        let decoded: ClientMessage = decode_frame(encoded.trim_end()).unwrap();
+        assert_eq!(decoded, message);
+    }
 }

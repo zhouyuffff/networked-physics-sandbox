@@ -63,6 +63,25 @@ pub enum ClientMessage {
         /// Constraint strength in 0..=1.
         stiffness: f64,
     },
+    /// Change the world's gravity vector.
+    SetGravity {
+        /// Requested gravitational acceleration in world units per second squared.
+        gravity: Vec2,
+    },
+    /// Change contact material parameters of an existing body.
+    SetMaterial {
+        /// Target body.
+        body_id: BodyId,
+        /// Coefficient of restitution in 0..=1.
+        restitution: f64,
+        /// Coulomb friction coefficient in 0..=2.
+        friction: f64,
+    },
+    /// Remove a body and all joints attached to it.
+    RemoveBody {
+        /// Body to remove.
+        body_id: BodyId,
+    },
     /// Pause or resume the authoritative simulation.
     SetPaused {
         /// Requested pause state.
@@ -70,6 +89,7 @@ pub enum ClientMessage {
     },
     /// Restore the initial demonstration scene.
     Reset,
+    // Control variants above are additive; existing message layouts stay compatible.
 }
 
 /// Messages sent from the server to a connected client.

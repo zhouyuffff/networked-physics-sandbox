@@ -18,6 +18,9 @@ The server replies with `welcome`, or closes the connection after an `error` fra
 - `apply_force`: `{body_id, force:{x,y}}`; force magnitude is clamped to 1000 and cleared after one step.
 - `spawn_body`: `{shape, position, velocity, mass}`; circles and axis-aligned rectangles are supported. Mass must be 0.1–1000. A server-wide 512-body limit prevents unbounded growth.
 - `create_joint`: `{body_a, body_b, rest_length, stiffness}`.
+- `set_gravity`: `{gravity:{x,y}}`; finite vector, magnitude clamped to 100.
+- `set_material`: `{body_id, restitution, friction}`; restitution 0–1, friction 0–2.
+- `remove_body`: `{body_id}`; also removes all joints attached to that body.
 - `set_paused`: `{paused}`.
 - `reset`: no fields; restores the demonstration world.
 

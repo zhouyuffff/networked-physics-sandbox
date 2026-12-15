@@ -12,6 +12,8 @@
 - Responsive eframe/egui client with delayed snapshot interpolation: drag bodies to apply impulses, right-click to spawn, Shift-click to create joints.
 - Refined canvas with body shadows, selection outlines, spawn previews, velocity arrows, live tick/rate/age readouts, and CJK font fallback.
 - Pause/resume, reset, force/impulse controls, live velocities, object IDs, and connection status.
+- Runtime gravity presets and slider, selected-body restitution/friction editing, and body deletion with automatic joint cleanup.
+- Scrollable control panel for smaller windows; Chinese quickstart in `快速开始.md`.
 - Unit, regression, and real two-client loopback network tests.
 
 ## Requirements
@@ -58,6 +60,9 @@ cargo run --release --bin sandbox-server -- --integrator verlet
 | Shift-click a second body | Create a distance joint from the selected body |
 | Space | Pause/resume the authoritative simulation |
 | R | Reset the shared demonstration world |
+| Gravity presets / slider | Apply a shared gravity vector through the server |
+| Material sliders | Edit the selected body's restitution and friction |
+| Delete | Remove the selected body and its attached joints |
 
 All mutations are validated and applied by the server. Snapshot interpolation changes presentation only and never becomes authoritative physics state.
 

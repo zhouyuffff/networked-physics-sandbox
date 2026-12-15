@@ -201,6 +201,21 @@ impl World {
         Ok(id)
     }
 
+    /// Removes a body and every joint attached to it.
+    ///
+    /// IDs of remaining bodies are unchanged, and removed IDs are never reused
+    /// during the current session.
+    pub fn remove_body(&mut self, id: BodyId) -> Result<Body, String> {
+        let index = self
+            .bodies
+            .iter()
+            .position(|body| body.id == id)
+            .ok_or_else(|| format!("body {id} does not exist"))?;
+        self.joints
+            .retain(|joint| joint.body_a != id && joint.body_b != id);
+        Ok(self.bodies.remove(index))
+    }
+
     /// Applies a force to a body for the next step.
     pub fn apply_force(&mut self, id: BodyId, force: Vec2) -> Result<(), String> {
         self.body_mut(id)

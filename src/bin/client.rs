@@ -95,6 +95,11 @@ struct SandboxApp {
     spawn_kind: SpawnKind,
     spawn_radius: f64,
     spawn_mass: f64,
+    gravity_y: f64,
+    gravity_editing: bool,
+    material_body: Option<BodyId>,
+    material_restitution: f64,
+    material_friction: f64,
     last_error: Option<String>,
 }
 
@@ -120,6 +125,11 @@ impl SandboxApp {
             spawn_kind: SpawnKind::Circle,
             spawn_radius: 0.7,
             spawn_mass: 2.0,
+            gravity_y: -9.81,
+            gravity_editing: false,
+            material_body: None,
+            material_restitution: 0.65,
+            material_friction: 0.55,
             last_error: None,
         }
     }
@@ -158,6 +168,23 @@ impl SandboxApp {
             };
             runtime.block_on(network_worker(address, name, connection, events, receiver));
         });
+    }
+
+    fn set_gravity(&mut self, gravity_y: f64) {
+        self.gravity_y = gravity_y;
+        self.gravity_editing = false;
+        self.send(ClientMessage::SetGravity {
+            gravity: Vec2::new(0.0, gravity_y),
+        });
+    }
+
+    fn reset_scene(&mut self) {
+        self.selected = None;
+        self.drag = None;
+        self.material_body = None;
+        self.gravity_y = -9.81;
+        self.gravity_editing = false;
+        self.send(ClientMessage::Reset);
     }
 
     fn send(&mut self, message: ClientMessage) {
@@ -220,6 +247,17 @@ impl SandboxApp {
                                 view,
                                 received_at: previous_received,
                             });
+                        }
+                        if !self.gravity_editing {
+                            self.gravity_y = world.gravity.y;
+                        }
+                        if self
+                            .selected
+                            .is_some_and(|id| world.bodies.iter().all(|body| body.id != id))
+                        {
+                            self.selected = None;
+                            self.material_body = None;
+                            self.drag = None;
                         }
                         self.latest = Some(ViewSnapshot {
                             sequence,
@@ -320,6 +358,9 @@ impl SandboxApp {
                 .fill(Color32::from_rgb(21, 29, 39))
                 .inner_margin(egui::Margin::symmetric(12, 10)))
             .show(ui, |ui| {
+                egui::ScrollArea::vertical()
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
             ui.add_space(10.0);
             ui.heading("模拟控制");
             ui.add_space(8.0);
@@ -338,12 +379,35 @@ impl SandboxApp {
                     self.send(ClientMessage::SetPaused { paused: !paused });
                 }
                 if ui.add_sized([105.0, 30.0], egui::Button::new("重置场景")).clicked() {
-                    self.selected = None;
-                    self.drag = None;
-                    self.send(ClientMessage::Reset);
+                    self.reset_scene();
                 }
             });
             ui.label("快捷键：空格暂停 / 继续，R 重置");
+            ui.add_space(10.0);
+            ui.separator();
+            ui.heading("重力环境");
+            ui.horizontal(|ui| {
+                if ui.button("零重力").clicked() {
+                    self.set_gravity(0.0);
+                }
+                if ui.button("月球").clicked() {
+                    self.set_gravity(-1.62);
+                }
+                if ui.button("地球").clicked() {
+                    self.set_gravity(-9.81);
+                }
+            });
+            if ui.add(egui::Slider::new(&mut self.gravity_y, -20.0..=5.0).text("重力 Y")).changed() {
+                self.gravity_editing = true;
+            }
+            ui.horizontal(|ui| {
+                if ui.button(if self.gravity_editing { "应用重力 *" } else { "应用重力" }).clicked() {
+                    self.set_gravity(self.gravity_y);
+                }
+                if let Some(snapshot) = &self.latest {
+                    ui.label(format!("当前 g = {:.2}", snapshot.world.gravity.y));
+                }
+            });
             ui.add_space(10.0);
             ui.separator();
             ui.heading("生成物体");
@@ -367,12 +431,28 @@ impl SandboxApp {
                     let id = body.id;
                     let mass = body.mass;
                     let is_static = body.is_static;
+                    let restitution = body.restitution;
+                    let friction = body.friction;
                     ui.monospace(format!("ID      #{id}"));
                     ui.label(format!("位置    ({:.2}, {:.2})", body.position.x, body.position.y));
                     ui.label(format!("速度    ({:.2}, {:.2})", body.velocity.x, body.velocity.y));
                     ui.label(format!("速率    {:.2} 单位/秒", body.velocity.length()));
                     ui.label(if is_static { "静态物体（无限质量）" } else { "动态物体" });
-                    ui.label(format!("材质    弹性 {:.2} · 摩擦 {:.2}", body.restitution, body.friction));
+                    ui.label(format!("材质    弹性 {:.2} · 摩擦 {:.2}", restitution, friction));
+                    if self.material_body != Some(id) {
+                        self.material_body = Some(id);
+                        self.material_restitution = restitution;
+                        self.material_friction = friction;
+                    }
+                    ui.add(egui::Slider::new(&mut self.material_restitution, 0.0..=1.0).text("弹性"));
+                    ui.add(egui::Slider::new(&mut self.material_friction, 0.0..=2.0).text("摩擦"));
+                    if ui.button("应用材质参数").clicked() {
+                        self.send(ClientMessage::SetMaterial {
+                            body_id: id,
+                            restitution: self.material_restitution,
+                            friction: self.material_friction,
+                        });
+                    }
                     if !is_static {
                         if ui.button("施加向右风力").clicked() {
                             self.send(ClientMessage::ApplyForce {
@@ -389,6 +469,12 @@ impl SandboxApp {
                     }
                     ui.add_space(5.0);
                     ui.label("按住 Shift 点击另一个物体，可在两者之间创建距离关节。");
+                    if ui.button(RichText::new("删除此物体 · Delete").color(Color32::LIGHT_RED)).clicked() {
+                        self.send(ClientMessage::RemoveBody { body_id: id });
+                        self.selected = None;
+                        self.material_body = None;
+                        self.drag = None;
+                    }
                 }
                 None => {
                     ui.label("点击一个物体查看状态");
@@ -397,7 +483,7 @@ impl SandboxApp {
             ui.add_space(10.0);
             ui.separator();
             ui.heading("操作说明");
-            ui.label("• 拖动物体并松开：沿拖动方向施加冲量\n• 右键空白：生成新物体\n• Shift + 点击：连接两个物体\n• 所有操作均由服务器验证和执行");
+            ui.label("• 拖动物体并松开：沿拖动方向施加冲量\n• 右键空白：生成新物体\n• Shift + 点击：连接两个物体\n• Delete：删除选中的物体\n• 所有操作均由服务器验证和执行");
             if let Some(snapshot) = &self.latest {
                 ui.add_space(10.0);
                 ui.separator();
@@ -422,6 +508,7 @@ impl SandboxApp {
                 ui.add_space(8.0);
                 ui.colored_label(Color32::LIGHT_RED, error);
             }
+                    });
         });
     }
 
@@ -818,8 +905,14 @@ impl SandboxApp {
             self.send(ClientMessage::SetPaused { paused: !paused });
         }
         if ctx.input(|input| input.key_pressed(egui::Key::R)) {
-            self.selected = None;
-            self.send(ClientMessage::Reset);
+            self.reset_scene();
+        }
+        if ctx.input(|input| input.key_pressed(egui::Key::Delete)) {
+            if let Some(body_id) = self.selected {
+                self.send(ClientMessage::RemoveBody { body_id });
+                self.selected = None;
+                self.material_body = None;
+            }
         }
     }
 }
