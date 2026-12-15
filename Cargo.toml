@@ -1,0 +1,41 @@
+[package]
+name = "networked-physics-sandbox"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "Project 14: an authoritative multiplayer 2D physics sandbox"
+license = "MIT"
+
+[lib]
+name = "sandbox"
+path = "src/lib.rs"
+
+[[bin]]
+name = "sandbox-server"
+path = "src/bin/server.rs"
+
+[[bin]]
+name = "sandbox-client"
+path = "src/bin/client.rs"
+
+[[bin]]
+name = "physics-analysis"
+path = "src/bin/physics_analysis.rs"
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+eframe = { version = "0.38.0", default-features = false, features = ["default_fonts", "glow"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+tokio = { version = "1.48", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+tempfile = "3.23"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

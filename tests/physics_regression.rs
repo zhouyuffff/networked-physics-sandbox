@@ -1,0 +1,69 @@
+use sandbox::physics::{Bounds, Integrator, Shape, Vec2, World};
+use sandbox::protocol::{decode_frame, encode_frame, ClientMessage, MAX_FRAME_BYTES};
+
+fn gravity_world(integrator: Integrator) -> (World, u64) {
+    let mut world = World::new(
+        Bounds::new(Vec2::new(-1000.0, -1000.0), Vec2::new(1000.0, 1000.0)),
+        Vec2::new(0.0, -9.81),
+        integrator,
+    );
+    let id = world.add_body(Shape::Circle { radius: 0.5 }, Vec2::new(0.0, 100.0), 2.0);
+    (world, id)
+}
+
+#[test]
+fn verlet_matches_constant_gravity_analytic_solution() {
+    let (mut world, id) = gravity_world(Integrator::Verlet);
+    let dt = 1.0 / 120.0;
+    for _ in 0..240 {
+        world.step(dt);
+    }
+    let expected = 100.0 - 0.5 * 9.81 * 2.0_f64.powi(2);
+    let actual = world.body(id).unwrap().position.y;
+    assert!(
+        (actual - expected).abs() < 1e-9,
+        "actual={actual}, expected={expected}"
+    );
+}
+
+#[test]
+fn euler_position_error_shrinks_with_timestep() {
+    fn error(steps_per_second: u32) -> f64 {
+        let (mut world, id) = gravity_world(Integrator::Euler);
+        let dt = 1.0 / f64::from(steps_per_second);
+        for _ in 0..steps_per_second * 2 {
+            world.step(dt);
+        }
+        let expected = 100.0 - 0.5 * 9.81 * 4.0;
+        (world.body(id).unwrap().position.y - expected).abs()
+    }
+    assert!(error(120) < error(30));
+    assert!(error(240) < error(120));
+}
+
+#[test]
+fn floor_bounce_preserves_upward_direction() {
+    let mut world = World::new(
+        Bounds::new(Vec2::new(-10.0, 0.0), Vec2::new(10.0, 20.0)),
+        Vec2::ZERO,
+        Integrator::Euler,
+    );
+    let id = world.add_body(Shape::Circle { radius: 1.0 }, Vec2::new(0.0, 1.0), 1.0);
+    world.body_mut(id).unwrap().velocity = Vec2::new(0.0, -3.0);
+    world.step(1.0 / 60.0);
+    assert!(world.body(id).unwrap().velocity.y > 0.0);
+    assert!(world.body(id).unwrap().position.y >= 1.0);
+}
+
+#[test]
+fn malformed_and_oversized_protocol_frames_fail() {
+    assert!(decode_frame::<ClientMessage>("{}").is_err());
+    let oversized = " ".repeat(MAX_FRAME_BYTES + 1);
+    assert!(decode_frame::<ClientMessage>(&oversized).is_err());
+    let hello = ClientMessage::Hello {
+        version: 1,
+        name: "tester".into(),
+    };
+    let encoded = encode_frame(&hello).unwrap();
+    assert!(encoded.ends_with('\n'));
+}
